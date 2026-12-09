@@ -1,4 +1,6 @@
-directions = [1j, -1j, 1, -1]
+import sys
+sys.setrecursionlimit(10000)
+DIRECTIONS = [1j, -1j, 1, -1]
 global_board = {complex(x, y): c for y, row in enumerate(open("input.txt", "r").readlines()) for x, c in enumerate(row.strip())}
 
 maxY = int(max(global_board.keys(), key=lambda coord: coord.imag).imag)
@@ -12,115 +14,88 @@ def print_board(board):
         s += "\n"
     print(s)
 
-def get_connectable_dirs(board, pos):
-    dirs = []
-    for d in directions:
-        neighbor_pos = pos + d
-        if neighbor_pos not in board:
+SHAPES = {'|': {1j, -1j}, '-': {1, -1},
+          'F': {1, 1j}, '7': {-1, 1j},
+          'L': {1, -1j}, 'J': {-1, -1j}}
+
+def propagate(candidates, queue):
+    while queue:
+        pos = queue.pop()
+        for d in DIRECTIONS:
+            neighbor_pos = pos + d
+            pos_dirs = {d in SHAPES[c] for c in candidates[pos]}
+            neighbor_dirs = {-d in SHAPES[c] for c in candidates[neighbor_pos]} if neighbor_pos in candidates else {False}
+            # both sides must agree on the edge
+            allowed = pos_dirs & neighbor_dirs
+            if not allowed:
+                return False
+            new_pos = [c for c in candidates[pos] if (d in SHAPES[c]) in allowed]
+            if len(new_pos) < len(candidates[pos]):
+                # Re-propagate pos and its neighbors if candidates were reduced
+                candidates[pos] = new_pos
+                queue.append(pos)
+                queue.extend(pos + e for e in DIRECTIONS if pos + e in candidates)
+            if neighbor_pos in candidates:
+                new_neighbor_pos = [c for c in candidates[neighbor_pos] if (-d in SHAPES[c]) in allowed]
+                if len(new_neighbor_pos) < len(candidates[neighbor_pos]):
+                    # Re-propagate neighbor_pos and its neighbors if candidates were reduced
+                    candidates[neighbor_pos] = new_neighbor_pos
+                    queue.append(neighbor_pos)
+                    queue.extend(neighbor_pos + e for e in DIRECTIONS if neighbor_pos + e in candidates)
+    return True
+
+def walk(candidates, start, d, seen):
+    pos = start
+    count = 0
+    while True:
+        seen.add(pos)
+        count += 1
+        pos += d
+        if pos == start:
+            return count, True
+        if len(candidates[pos]) != 1:
+            return count, False
+        d = (SHAPES[candidates[pos][0]] - {-d}).pop()
+
+def has_premature_loop(candidates):
+    total = len(candidates)
+    seen = set()
+    for pos, cs in candidates.items():
+        if len(cs) != 1 or pos in seen:
             continue
+        d1, _ = SHAPES[cs[0]]
+        count, closed = walk(candidates, pos, d1, seen)
+        if closed:
+            if count < total:
+                return True
+    return False
 
-        neighbor_c = board[neighbor_pos]
-        if neighbor_c == '.':
-            dirs.append((d, neighbor_c))
-        elif neighbor_c == '|' and d.real == 0:
-            dirs.append((d, neighbor_c))
-        elif neighbor_c == '-' and d.imag == 0:
-            dirs.append((d, neighbor_c))
-        elif neighbor_c == '7' and d in [1, -1j]:
-            dirs.append((d, neighbor_c))
-        elif neighbor_c == 'F' and d in [-1, -1j]:
-            dirs.append((d, neighbor_c))
-        elif neighbor_c == 'J' and d in [1, 1j]:
-            dirs.append((d, neighbor_c))
-        elif neighbor_c == 'L' and d in [-1, 1j]:
-            dirs.append((d, neighbor_c))
+def solve(candidates):
+    if has_premature_loop(candidates):
+        return None
+    undecided = [p for p, cs in candidates.items() if len(cs) > 1]
+    if not undecided:
+        return candidates
+    pos = min(undecided, key=lambda p: len(candidates[p]))
+    for shape in candidates[pos]:
+        new_candidates = dict(candidates)
+        new_candidates[pos] = [shape]
+        if propagate(new_candidates, [pos] + [pos + d for d in DIRECTIONS if pos + d in new_candidates]):
+            result = solve(new_candidates)
+            if result is not None:
+                return result
+    return None
 
-    return dirs
+candidates = {pos: [c] if c in SHAPES else list(SHAPES) for pos, c in global_board.items() if c != '#'}
+solution = solve(candidates)
 
-def fill(board, pos):
-    dirs = get_connectable_dirs(board, pos)
-    if len(dirs) < 2:
-        return ''
-
-    if len(dirs) > 2:
-        dirs = [(d, c) for d, c in dirs if c != '.']
-
-    if len(dirs) != 2:
-        return ''
-
-    printed_c = ''
-    if all(d.real == 0 for d, _ in dirs):
-        printed_c = '|'
-    elif all(d.imag == 0 for d, _ in dirs):
-        printed_c = '-'
-    elif set(map(lambda t: t[0], dirs)) == {1, 1j}:
-        printed_c = 'F'
-    elif set(map(lambda t: t[0], dirs)) == {1, -1j}:
-        printed_c = 'L'
-    elif set(map(lambda t: t[0], dirs)) == {-1, -1j}:
-        printed_c = 'J'
-    elif set(map(lambda t: t[0], dirs)) == {-1, 1j}:
-        printed_c = '7'
-    else:
-        assert False
-    board[pos] = printed_c
-    return printed_c
-
-while True:
-    changed = False
-    for pos in [pos for pos, c in global_board.items() if c == '.']:
-        printed_c = fill(global_board, pos)
-        if printed_c != '':
-            changed = True
-    if not changed:
-        break
-
-def consistent_c(c1, c2, dir):
-    if c1 == '.' or c2 == '.':
-        return True
-    if c1 == 'J'
-
-def consistent(board, pos, c):
-    dirs = get_connectable_dirs(board, pos)
-    for dir, neighbor in dirs:
-
-def DFS(inner_board, visited, prev_pos, pos):
-    cur_c = inner_board[pos]
-    prev_c = inner_board[prev_pos]
-    prev_dir = pos - prev_pos
-    potential_shapes = ['|', '7', 'F', 'J']
-    if prev_dir == 1:
-        potential_shapes.remove('|')
-        potential_shapes.remove('F')
-    elif prev_dir == -1:
-        potential_shapes.remove('|')
-        potential_shapes.remove('J')
-    elif prev_dir == 1j:
-        potential_shapes.remove('-')
-        potential_shapes.remove('F')
-    elif prev_dir == -1j:
-        potential_shapes.remove('-')
-        potential_shapes.remove('J')
-    for new_shape in potential_shapes:
-        inner_board[pos] = new_shape
-        for d, neighbor in get_connectable_dirs(pos):
-            if neighbor not in visited:
-                
-        DFS(dict(inner_board), pos, )
-    if cur_c == '.':
-        for d, neighbor in get_connectable_dirs(pos):
-
-        for new_c in ['|', 'J', 'F', 'L']:
-            if consistent(inner_board, pos, new_c):
-                inner_board[pos] = new_c
-
-
-
-board = DFS(dict(global_board), 0)
+for pos, cs in solution.items():
+    global_board[pos] = cs[0]
+print_board(global_board)
 
 cost = 0
 base_costs = {'|': 2, '-': 3, 'F': 5, '7': 7, 'L': 11, 'J': 13}
-printeds = [(pos, c) for pos, c in board.items() if c != '.' and c != '#']
+printeds = [(pos, c) for pos, c in global_board.items() if c != '.' and c != '#']
 for printed_pos, printed_c in printeds:
     base_cost = base_costs[printed_c]
     position_factor = (printed_pos.imag + 1) + 1000*(printed_pos.real)
